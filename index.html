@@ -1898,12 +1898,19 @@ body.sfv-open { overflow: hidden; }
     return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
   }
   async function sfPost(body) {
-    const NEED = '서류함에 닿지 못했어요. 인터넷을 확인해 주세요. 계속되면 PC 업무 도우미에서 [출석부 웹앱 만들기]의 [학생 서류 저장 허락]을 한 번 눌러 주세요.';
+    // 교사 제보 2026-12-01: 예전 문장은 인터넷과 권한을 한데 묶고, 받는 곳을 만든 직후 창에만 있는 [학생 서류 저장 허락]을 누르라고 했다
+    // → 둘을 나누고, 권한이면 [서류함]에서 바로 [권한 허락하기](boxConsentUrl). 구글이 돌려준 쪽 제목만 '구글 원문'으로 덧붙인다(어디에도 안 보냄)
     let r;
     try { r = await fetch(`https://script.google.com/macros/s/${S.cfg.sf.d}/exec`, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ t: await sfToken(), b: body }) }); }
-    catch { throw Object.assign(new Error(NEED), { code: 'net' }); }
+    catch { throw Object.assign(new Error('서류함에 닿지 못했어요. 인터넷을 확인한 뒤 [새로 받기]를 다시 눌러 주세요.'), { code: 'net' }); }
+    const text = await r.text().catch(() => '');
     let j;
-    try { j = JSON.parse(await r.text()); } catch { throw Object.assign(new Error(NEED), { code: 'consent' }); }
+    try { j = JSON.parse(text); } catch {
+      const raw = ((/<title>([^<]{1,80})/i.exec(text) || [])[1] || `HTTP ${r.status}`).trim();
+      BOX.needConsent = true;
+      throw Object.assign(new Error(`받는 곳이 구글 권한 허락을 기다리는 것 같아요. [서류함]의 [권한 허락하기]를 눌러 선생님 학교 구글 계정으로 한 번 허락해 주세요(구글 원문: ${raw}).`), { code: 'consent' });
+    }
+    BOX.needConsent = false;
     if (!j || !j.ok) throw Object.assign(new Error((j && j.msg) || '실패했어요.'), { code: j && j.err });
     return j;
   }
@@ -2300,6 +2307,8 @@ body.sfv-open { overflow: hidden; }
       <div class="card">
         <h2 class="sec">학생이 낸 서류</h2>
         ${BOX.err ? `<div class="warnbox" style="margin:0 0 8px">${esc(BOX.err)}</div>` : ''}
+        ${BOX.needConsent && S.cfg.sf.u ? `<p class="hint">[권한 허락하기]를 누르면 구글 창이 열려요. 선생님 학교 계정으로 로그인해 [허용]을 누르고, '허락이 끝났어요'가 보이면 창을 닫은 뒤 [새로 받기]를 눌러 주세요.</p>
+        <div class="row"><button class="btn small main" id="bxConsent">권한 허락하기</button></div>` : ''}
         ${subs.length ? `<div class="bx-pick"><button class="btn small" id="bxPickOpen">인쇄 안 한 것</button><button class="btn small" id="bxPickAll">모두</button><button class="btn small" id="bxPickNone">해제</button><span class="n" id="bxPickN"></span><button class="btn small main" id="bxBatch"></button></div>` : ''}
         ${subs.length ? `<ul class="docs bx">${subs.map((s) => `<li><input type="checkbox" data-pick="${esc(s.id)}" ${BOX.pick.has(s.id) ? 'checked' : ''} aria-label="모아 인쇄할 서류로 고르기"><span><b>${esc(KINDNAME[s.kind] || s.kind)}</b> · ${esc(s.c)} ${esc(s.no)}번 ${esc(s.name)}<br><small class="dim">${esc(rangeIso(s.from, s.to))}${s.kind === 'absence' && s.att ? ` ${esc(s.att)}` : ''}${s.proxy ? ' · 대리 인솔 위임장' : ''}${s.n ? ` · 사진 ${s.n}장` : ''} · ${esc(whenOf(s.up))} 제출</small></span>${isNewSub(s) ? `<span class="badge late">${s.seen ? '고침' : '새 서류'}</span>` : s.lock ? `<span class="badge ok">인쇄함</span><button class="textbtn" data-unlock="${esc(s.id)}">잠금 풀기</button>` : ''}<button class="btn small" data-sub="${esc(s.id)}">보기</button></li>`).join('')}</ul>`
           : `<p class="empty" style="padding:16px">${BOX.busy ? '받는 중…' : BOX.at ? '아직 낸 서류가 없어요.' : '[새로 받기]를 눌러 주세요.'}</p>`}
@@ -2723,6 +2732,7 @@ body.sfv-open { overflow: hidden; }
     if (id === 'bxUpdate') { makeForms(true); return; }
     if (id === 'bxUpdateNow') { makeForms(true, true); return; }
     if (id === 'bxFrameRetry') { sfFrameRestart(); toast('다시 연결해 볼게요'); return; }
+    if (id === 'bxConsent') { if (!window.open(asAccount(S.cfg.sf.u, { p: 't', first: '1', origin: location.origin }), 'chulseokbu-consent', 'width=440,height=600')) toast('팝업이 막혔어요. 주소창의 팝업 차단 표시를 눌러 허용해 주세요.'); return; }
     const cp = e.target.closest('[data-copy]');
     if (cp) {
       const f = `student-forms/${cp.dataset.copy}`;
