@@ -302,6 +302,8 @@ table.list .c { text-align: center; }
 body.sfv-open { overflow: hidden; }
 /* 모아 인쇄(교사 요청 2026-11-26): 목록 위 고르기 줄, 모아 보기의 서류 머리줄(인쇄 안 됨) */
 .bx-pick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.bx-month { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; font-size: 13px; color: var(--text-2); }
+.bx-month .chip { min-width: 0; min-height: 34px; padding: 0 10px; font-size: 13px; }
 .bx-pick .n { flex: 1; min-width: 5em; font-size: 13px; color: var(--text-2); }
 .sfb-head { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; margin: 12px 2px 4px; padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; color: var(--text-2); }
 .sfb-head b { color: var(--text); }
@@ -1855,7 +1857,7 @@ body.sfv-open { overflow: hidden; }
   const SUB_DOC = { absence: 'singo', 'field-apply': 'tripApp', 'field-report': 'tripRep' };
   const SF_V = 3; // 받는 곳 판(gas/student-forms BRIDGE_V): 3부터 저절로 요청·판 번호
   const SF_NEW = 5; // 지금 받는 곳 판: 5 = 인쇄한 서류 잠금 풀기(2026-11-13). 이보다 낮으면 [서류함] 맨 위에 [새 판으로 바꾸기]
-  const BOX = { rev: '', subs: [], reqs: [], blocked: [], binds: [], at: '', err: '', busy: false, qr: '', dev: false, making: false, v: 0, gen: 0, seenQ: new Set(), pick: new Set(), pickSeen: new Map(), tc: new Map() }; // tc: 서류 번호 → 선생님이 고친 담임 확인서(화면 메모리만)
+  const BOX = { rev: '', subs: [], reqs: [], blocked: [], binds: [], at: '', err: '', busy: false, qr: '', dev: false, making: false, v: 0, gen: 0, seenQ: new Set(), pick: new Set(), pickSeen: new Map(), tc: new Map(), month: '' }; // month: [서류함]에서 고른 달 'YYYYMM'(''=전체, 화면 메모리) // tc: 서류 번호 → 선생님이 고친 담임 확인서(화면 메모리만)
   let formsLib = null;
   function loadForms() {
     if (window.StudentForms) return Promise.resolve(window.StudentForms);
@@ -2301,9 +2303,29 @@ body.sfv-open { overflow: hidden; }
         <p class="hint dim">학생이 로그인이 안 되면: 오른쪽 위 메뉴 → 다른 브라우저로 열기${BOX.binds.length ? ` · 계정·기기에 묶인 학생 ${BOX.binds.length}명(계정 ${BOX.binds.filter((x) => x.by === 'account').length} · 기기 ${BOX.binds.filter((x) => x.by === 'device').length})` : ''}</p>
       </div>`;
   }
+  // 달별로 보기(교사 요청 2026-12-04 '서류 달별로 뽑을 거라 12월 것만 본다거나'): 서류 날짜(결석·체험 시작 날)의 달, 없으면 낸 날
+  const subMonth = (s) => {
+    const f = isoDate(s.from);
+    if (/^\d{8}$/.test(f || '')) return f.slice(0, 6);
+    const d = new Date(s.up || s.at);
+    return Number.isNaN(+d) ? '' : `${d.getFullYear()}${pad(d.getMonth() + 1)}`;
+  };
+  const boxShown = () => (BOX.month ? BOX.subs.filter((s) => subMonth(s) === BOX.month) : BOX.subs);
+  function monthChips() {
+    const n = new Map();
+    for (const s of BOX.subs) { const m = subMonth(s); if (m) n.set(m, (n.get(m) || 0) + 1); }
+    if (BOX.month && !n.has(BOX.month)) BOX.month = '';
+    const months = [...n.keys()].sort().reverse();
+    if (months.length < 2 && !BOX.month) return '';
+    const years = new Set(months.map((m) => m.slice(0, 4)));
+    const label = (m) => `${years.size > 1 ? `${m.slice(2, 4)}년 ` : ''}${+m.slice(4)}월`;
+    return `<div class="bx-month" role="group" aria-label="달별로 보기">달
+      <button class="chip${BOX.month ? '' : ' on'}" data-month="">전체<small>${BOX.subs.length}</small></button>${months.map((m) => `<button class="chip${BOX.month === m ? ' on' : ''}" data-month="${m}">${label(m)}<small>${n.get(m)}</small></button>`).join('')}</div>`;
+  }
   function renderBox() {
     if (!S.cfg.sf) { $('#main').innerHTML = boxSetupHtml(); return; }
-    const subs = BOX.subs;
+    const chips = monthChips();
+    const subs = boxShown();
     const open = BOX.reqs.filter((r) => !r.done);
     const qcs = qrClasses();
     syncPick();
@@ -2314,6 +2336,7 @@ body.sfv-open { overflow: hidden; }
         ${BOX.err ? `<div class="warnbox" style="margin:0 0 8px">${esc(BOX.err)}</div>` : ''}
         ${BOX.needConsent && S.cfg.sf.u ? `<p class="hint">[권한 허락하기]를 누르면 구글 창이 열려요. 선생님 학교 계정으로 로그인해 [허용]을 누르고, '허락이 끝났어요'가 보이면 창을 닫은 뒤 [새로 받기]를 눌러 주세요.</p>
         <div class="row"><button class="btn small main" id="bxConsent">권한 허락하기</button></div>` : ''}
+        ${chips}
         ${subs.length ? `<div class="bx-pick"><button class="btn small" id="bxPickOpen">인쇄 안 한 것</button><button class="btn small" id="bxPickAll">모두</button><button class="btn small" id="bxPickNone">해제</button><span class="n" id="bxPickN"></span><button class="btn small main" id="bxBatch"></button></div>` : ''}
         ${subs.length ? `<ul class="docs bx">${subs.map((s) => `<li><input type="checkbox" data-pick="${esc(s.id)}" ${BOX.pick.has(s.id) ? 'checked' : ''} aria-label="모아 인쇄할 서류로 고르기"><span><b>${esc(KINDNAME[s.kind] || s.kind)}</b> · ${esc(s.c)} ${esc(s.no)}번 ${esc(s.name)}<br><small class="dim">${esc(rangeIso(s.from, s.to))}${s.kind === 'absence' && s.att ? ` ${esc(s.att)}` : ''}${s.proxy ? ' · 대리 인솔 위임장' : ''}${s.n ? ` · 사진 ${s.n}장` : ''} · ${esc(whenOf(s.up))} 제출</small></span>${isNewSub(s) ? `<span class="badge late">${s.seen ? '고침' : '새 서류'}</span>` : s.lock ? `<span class="badge ok">인쇄함</span><button class="textbtn" data-unlock="${esc(s.id)}">잠금 풀기</button>` : ''}<button class="btn small" data-sub="${esc(s.id)}">보기</button></li>`).join('')}</ul>`
           : `<p class="empty" style="padding:16px">${BOX.busy ? '받는 중…' : BOX.at ? '아직 낸 서류가 없어요.' : '[새로 받기]를 눌러 주세요.'}</p>`}
@@ -2357,7 +2380,7 @@ body.sfv-open { overflow: hidden; }
     }
   }
   function paintPick() {
-    const n = BOX.subs.filter((s) => BOX.pick.has(s.id)).length;
+    const n = boxShown().filter((s) => BOX.pick.has(s.id)).length; // 고른 달에 보이는 것만 센다·인쇄한다
     const t = $('#bxPickN'), b = $('#bxBatch');
     if (t) t.textContent = `${n}건 고름`;
     if (b) { b.textContent = n ? `고른 ${n}건 인쇄` : '고른 서류 인쇄'; b.disabled = !n; }
@@ -2793,18 +2816,22 @@ body.sfv-open { overflow: hidden; }
       return false;
     };
     // 모아 인쇄 고르기(교사 요청 2026-11-26): 다시 그리지 않고 체크·숫자만 바꾼다
+    const mo = e.target.closest('[data-month]');
+    if (mo) { BOX.month = mo.dataset.month; renderBox(); return; }
     const pk = e.target.closest('[data-pick]');
     if (pk) { if (pk.checked) BOX.pick.add(pk.dataset.pick); else BOX.pick.delete(pk.dataset.pick); paintPick(); return; }
     if (id === 'bxPickOpen' || id === 'bxPickAll' || id === 'bxPickNone') {
-      BOX.pick = new Set(id === 'bxPickNone' ? [] : BOX.subs.filter((s) => id === 'bxPickAll' || !s.lock).map((s) => s.id));
+      const shown = new Set(boxShown().map((s) => s.id));
+      BOX.pick = new Set([...BOX.pick].filter((x) => !shown.has(x))); // 다른 달에서 고른 것은 그대로
+      if (id !== 'bxPickNone') for (const s of boxShown()) if (id === 'bxPickAll' || !s.lock) BOX.pick.add(s.id);
       paintPick();
       return;
     }
     if (id === 'bxBatch') {
-      const ids = BOX.subs.filter((s) => BOX.pick.has(s.id)).map((s) => s.id);
+      const ids = boxShown().filter((s) => BOX.pick.has(s.id)).map((s) => s.id);
       if (!ids.length) return;
       // 아직 안 받은 서류가 있으면 누른 순간 작은 창을 연다(팝업 차단 피함)
-      if (BOX.subs.some((s) => BOX.pick.has(s.id) && !DOCS.has(docKey(s))) && !sfWake()) return;
+      if (boxShown().some((s) => BOX.pick.has(s.id) && !DOCS.has(docKey(s))) && !sfWake()) return;
       openBatch(ids);
       return;
     }
