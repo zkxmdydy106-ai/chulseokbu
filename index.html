@@ -293,6 +293,11 @@ table.list .c { text-align: center; }
 .sfv-info b { color: var(--text); }
 .sfv-date { padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--text-2); }
 .sfv-date input { margin-left: 4px; font: inherit; }
+.sfv-tc { padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--text-2); display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.sfv-tc b { color: var(--text); }
+.sfv-tc input, .sfv-tc select { margin-left: 4px; font: inherit; }
+.sfv-tc input[type=text] { width: 6em; }
+.sfv-tc .hint { flex-basis: 100%; }
 .sfv-pages { flex: 1; overflow: auto; padding: 0 6px; }
 body.sfv-open { overflow: hidden; }
 /* 모아 인쇄(교사 요청 2026-11-26): 목록 위 고르기 줄, 모아 보기의 서류 머리줄(인쇄 안 됨) */
@@ -318,7 +323,7 @@ body.sfv-open { overflow: hidden; }
   body.sf-printing { padding: 0; background: #fff; }
   body.sf-printing > *:not(.sfv) { display: none !important; }
   body.sf-printing .sfv { position: static; display: block; background: #fff; }
-  body.sf-printing .sfv-bar, body.sf-printing .sfv-info, body.sf-printing .sfv-date { display: none !important; }
+  body.sf-printing .sfv-bar, body.sf-printing .sfv-info, body.sf-printing .sfv-date, body.sf-printing .sfv-tc { display: none !important; }
   body.sf-printing .sfv-pages { overflow: visible; padding: 0; }
   body.sf-printing .sfb-head { display: none !important; }
   body.sf-printing .sfb-doc + .sfb-doc { break-before: page; page-break-before: always; } /* 모아 인쇄: 서류마다 새 쪽 */
@@ -1850,7 +1855,7 @@ body.sfv-open { overflow: hidden; }
   const SUB_DOC = { absence: 'singo', 'field-apply': 'tripApp', 'field-report': 'tripRep' };
   const SF_V = 3; // 받는 곳 판(gas/student-forms BRIDGE_V): 3부터 저절로 요청·판 번호
   const SF_NEW = 5; // 지금 받는 곳 판: 5 = 인쇄한 서류 잠금 풀기(2026-11-13). 이보다 낮으면 [서류함] 맨 위에 [새 판으로 바꾸기]
-  const BOX = { rev: '', subs: [], reqs: [], blocked: [], binds: [], at: '', err: '', busy: false, qr: '', dev: false, making: false, v: 0, gen: 0, seenQ: new Set(), pick: new Set(), pickSeen: new Map() };
+  const BOX = { rev: '', subs: [], reqs: [], blocked: [], binds: [], at: '', err: '', busy: false, qr: '', dev: false, making: false, v: 0, gen: 0, seenQ: new Set(), pick: new Set(), pickSeen: new Map(), tc: new Map() }; // tc: 서류 번호 → 선생님이 고친 담임 확인서(화면 메모리만)
   let formsLib = null;
   function loadForms() {
     if (window.StudentForms) return Promise.resolve(window.StudentForms);
@@ -2404,6 +2409,7 @@ body.sfv-open { overflow: hidden; }
     items.forEach((x, k) => {
       const doc = x.j.doc;
       x.v = { kind: doc.kind, cls: doc.c, no: doc.no, name: doc.name, f: { ...(doc.f || {}) } };
+      if (BOX.tc.has(x.sub.id)) x.v.f.tc = BOX.tc.get(x.sub.id); // 서류 보기에서 고친 담임 확인서
       x.school = S.classes.length ? schoolCfg() : (x.j.sch || schoolCfg());
       markSeen(x.sub);
       const sec = document.createElement('section');
@@ -2614,7 +2620,8 @@ body.sfv-open { overflow: hidden; }
     catch (e) { toast(e.message); if (e.code === 'gone') refreshBox(true); return; }
     const doc = j.doc || {};
     markSeen(sub);
-    const v = { kind: doc.kind, cls: doc.c, no: doc.no, name: doc.name, f: doc.f || {} };
+    const v = { kind: doc.kind, cls: doc.c, no: doc.no, name: doc.name, f: { ...(doc.f || {}) } };
+    if (BOX.tc.has(id)) v.f.tc = BOX.tc.get(id);
     const m = SFm.meta(v);
     const cs = caseFor({ ...sub, ...m, kind: doc.kind, c: doc.c, no: doc.no });
     if (cs) linkSubs([{ ...sub, ...m, kind: doc.kind, c: doc.c, no: doc.no }]);
@@ -2627,6 +2634,20 @@ body.sfv-open { overflow: hidden; }
     // 결석신고서·결과보고서 날짜 = 끝난 다음 등교일(교사 결정 2026-11-13). 공휴일·재량휴업일이면 여기서 바꿔 인쇄(저장 안 함)
     const dateRow = () => (doc.kind === 'absence' || doc.kind === 'field-report'
       ? `<div class="sfv-date"><label>서류 날짜 <input type="date" id="svDateIn" value="${esc(SFm.printDate(doc.kind, v.f))}"></label> <span class="hint">끝난 다음 등교일이에요. 휴일이면 바꿔서 인쇄해 주세요.</span></div>` : '');
+    // 담임 확인서(결석신고서 아래)는 선생님이 고칠 수 있게(교사 요청 2026-12-04): 결석 종류·보호자 연락 날짜·시각·누가·방법.
+    // 인쇄·[한글로 받기]에만 들어가고 학생이 낸 서류는 안 바뀜(이 화면 메모리, 모아 인쇄에도 같은 값)
+    const tcRow = () => {
+      if (doc.kind !== 'absence') return '';
+      const t = SFm.teacherCheck(v.f), opt = (list, cur) => list.map((x) => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('');
+      return `<div class="sfv-tc" id="svTc"><b>담임 확인서</b>
+        <label>결석 종류<select data-tc="kind">${opt(SFm.AKIND, t.kind)}</select></label>
+        <label>연락 날짜<input type="date" data-tc="cDate" value="${esc(t.cDate)}"></label>
+        <label>시각<input type="time" data-tc="cTime" value="${esc(t.cTime)}"></label>
+        <label>누가<input type="text" data-tc="cWho" value="${esc(t.cWho)}" placeholder="어머니"></label>
+        <label>방법<select data-tc="cHow">${opt(['전화', '문자'], t.cHow || '전화')}</select></label>
+        ${v.f.tc ? '<button class="textbtn" id="svTcReset">학생이 낸 대로</button>' : ''}
+        <span class="hint">고치면 인쇄·한글로 받기에 들어가요. 학생이 낸 서류는 바뀌지 않아요.</span></div>`;
+    };
     const caseLine = () => {
       if (!S.classes.length) return ''; // 명단 없는 PC: 출결 기록은 폰에 있어 맞춰 보지 않음
       if (cs) return `출결 기록: <b>${esc(cs.from === cs.to ? showDay(cs.from) : `${showDay(cs.from)} ~ ${showDay(cs.to)}`)} ${esc(labelOf(cs))}</b> — ${esc(DOC[SUB_DOC[doc.kind]].split(' (')[0])} 받음 체크함`;
@@ -2635,7 +2656,7 @@ body.sfv-open { overflow: hidden; }
     };
     box.innerHTML = `
       <div class="sfv-bar"><button class="btn small" id="svClose">닫기</button><span class="sp"><b>${esc(KINDNAME[doc.kind] || '')}</b> ${esc(doc.c)} ${esc(doc.no)}번 ${esc(doc.name)}</span><button class="btn small main" id="svHwpx">한글로 받기</button><button class="btn small" id="svPrint">바로 인쇄</button><button class="btn small danger" id="svDel">삭제</button></div>
-      <div class="sfv-info"><div>제출 ${esc(whenOf(doc.at))}${doc.up && doc.up !== doc.at ? ` · 고침 ${esc(whenOf(doc.up))}` : ''}<span id="svLock">${lockLine()}</span></div>${dateRow()}<div id="svCase">${caseLine()}</div><div id="svNote"></div></div>
+      <div class="sfv-info"><div>제출 ${esc(whenOf(doc.at))}${doc.up && doc.up !== doc.at ? ` · 고침 ${esc(whenOf(doc.up))}` : ''}<span id="svLock">${lockLine()}</span></div>${dateRow()}<div id="svCase">${caseLine()}</div><div id="svNote"></div></div>${tcRow()}
       <div class="sfv-pages" id="svPages"></div>`;
     document.body.append(box);
     document.body.classList.add('sfv-open');
@@ -2643,11 +2664,31 @@ body.sfv-open { overflow: hidden; }
     const schoolNow = S.classes.length ? schoolCfg() : (j.sch || schoolCfg());
     let mnt = SFm.mount($('#svPages', box), v, { school: schoolNow });
     const onResize = () => mnt.fit();
+    const remount = () => { $('#svPages', box).innerHTML = ''; mnt = SFm.mount($('#svPages', box), v, { school: schoolNow }); };
     $('#svDateIn', box)?.addEventListener('change', (e) => {
       if (!SFm.dateOf(e.target.value)) return;
       v.f.dateFix = e.target.value;
-      $('#svPages', box).innerHTML = '';
-      mnt = SFm.mount($('#svPages', box), v, { school: schoolNow });
+      doc.f = { ...(doc.f || {}), dateFix: e.target.value }; // 다시 열어도 같은 날짜(예전처럼 화면 메모리)
+      remount();
+    });
+    // 담임 확인서 고치기: 칸에서 벗어날 때(change) 다시 그림 — 쓰는 동안은 안 그림
+    const paintTc = () => { const row = $('#svTc', box); if (row) row.outerHTML = tcRow(); };
+    box.addEventListener('change', (e) => {
+      const k = e.target.dataset && e.target.dataset.tc;
+      if (!k) return;
+      const tc = { ...SFm.teacherCheck(v.f) };
+      for (const el of box.querySelectorAll('[data-tc]')) tc[el.dataset.tc] = el.value.trim();
+      v.f.tc = tc;
+      BOX.tc.set(id, tc);
+      paintTc();
+      remount();
+    });
+    box.addEventListener('click', (e) => {
+      if (e.target.id !== 'svTcReset') return;
+      delete v.f.tc;
+      BOX.tc.delete(id);
+      paintTc();
+      remount();
     });
     box.addEventListener('click', async (e) => {
       if (e.target.id === 'svLockBtn') { e.target.disabled = true; if (!(await markPrinted())) e.target.disabled = false; return; }

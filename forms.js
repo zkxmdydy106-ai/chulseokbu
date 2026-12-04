@@ -9,6 +9,8 @@
   const AKIND = ['질병', '미인정', '기타', '출석인정'];
   const ASUB = ['경조사', '법정감염병', '생리통', '기타'];
   const LEARN = ['가족행사 참여', '주제가 있는 체험학습', '가정학습', '기타 체험활동'];
+  /* 학생이 고르는 학습 형태(교사 결정 2026-12-04: 가정학습은 지금 안 받음 → 학생 화면에 안 보임, 인쇄 서식에는 원본대로 '가정학습( )'이 남음) */
+  const LEARN_PICK = LEARN.filter((x) => x !== '가정학습');
   const FACE = '본인임을 확인할 수 있게 얼굴이 정면으로 또렷이 나와야 해요(모자·마스크·선글라스·멀리서 찍은 사진 안 됨). 보호자도 함께 나오게 찍어 주세요.';
 
   /* ── 날짜(칸 값은 'YYYY-MM-DD') ────────────────────────── */
@@ -362,6 +364,14 @@
     return out;
   }
 
+  /* 결석신고서 아래 '담임 확인서'에 들어갈 값: 결석 종류·보호자 연락 날짜·시각·누가·방법.
+     선생님이 서류 보기에서 고친 값(f.tc)이 학생 값보다 먼저(교사 요청 2026-12-04, 선생님 화면 메모리만 — 학생 서류는 안 바뀜) */
+  const TC_KEYS = ['kind', 'cDate', 'cTime', 'cWho', 'cHow'];
+  function teacherCheck(f = {}) {
+    const tc = f.tc || {}, out = {};
+    for (const k of TC_KEYS) out[k] = tc[k] != null ? String(tc[k]) : (f[k] == null ? '' : String(f[k]));
+    return out;
+  }
   function fillAbsence(doc) {
     const f = doc.f || {}, O = {}, K = 'absence';
     const att = f.att || '결석', n = gcn(doc.cls, doc.no);
@@ -375,13 +385,13 @@
         : { html: `${V(ymdLong(f.from))} ${V(dayName(f.from))}요일 · ${V(att)}${f.when ? ` (${V(f.when)})` : ''}` };
     }
     /* 결석 종류 칸과 담임 확인서의 같은 줄 */
-    const kindHtml = (text) => {
+    const kindHtml = (text, kind = f.kind) => {
       let h = text;
-      if (f.kind === '질병') h = att === '결석' ? ticks(h, ['질병결석']) : ticks(h, ['질병결석']).replace('질병결석', `질병${esc(att)}`);
-      else if (f.kind === '기타') h = att === '결석' ? ticks(h, ['기타결석']) : ticks(h, ['기타결석']).replace('기타결석', `기타${esc(att)}`);
-      else if (f.kind === '출석인정') h = ticks(h, [att === '결석' ? '출석인정결석' : '출석인정 (지각']);
+      if (kind === '질병') h = att === '결석' ? ticks(h, ['질병결석']) : ticks(h, ['질병결석']).replace('질병결석', `질병${esc(att)}`);
+      else if (kind === '기타') h = att === '결석' ? ticks(h, ['기타결석']) : ticks(h, ['기타결석']).replace('기타결석', `기타${esc(att)}`);
+      else if (kind === '출석인정') h = ticks(h, [att === '결석' ? '출석인정결석' : '출석인정 (지각']);
       else h = esc(h);
-      if (f.kind === '미인정') h += `  ${ON}${V(`미인정${att}`)}`;
+      if (kind === '미인정') h += `  ${ON}${V(`미인정${att}`)}`;
       return { html: h, fit: true };
     };
     O['t0.r5c1.p0'] = kindHtml(orig(K, 't0.r5c1.p0'));
@@ -406,12 +416,14 @@
     O.p4 = signLine('학생  성명:', doc.name, '(서명 또는 인)', (f.sig || {}).stu, orig(K, 'p4'));
     O.p5 = signLine('보호자(법정대리인) 성명:', f.parentName, '(서명 또는 인)', (f.sig || {}).par, orig(K, 'p5'));
     if (!blank(f.guardianNote)) O['t8.r0c0.t5.r0c0.p0'] = left(f.guardianNote);
-    O['t9.r0c0.p4'] = kindHtml(orig(K, 't9.r0c0.p4'));
-    if (dateOf(f.cDate)) {
-      const [hh, mm] = String(f.cTime || '').split(':');
+    /* 담임 확인서: 선생님이 서류 보기에서 고친 값(f.tc, 교사 요청 2026-12-04)이 있으면 그것, 없으면 학생이 낸 값 */
+    const t = teacherCheck(f);
+    O['t9.r0c0.p4'] = kindHtml(orig(K, 't9.r0c0.p4'), t.kind);
+    if (dateOf(t.cDate)) {
+      const [hh, mm] = String(t.cTime || '').split(':');
       O['t9.r0c0.p6'] = { html: ticks(orig(K, 't9.r0c0.p6'), ['보호자 연락 일시']) };
-      const cd = dateOf(f.cDate);
-      O['t9.r0c0.p7'] = { html: gapFill(orig(K, 't9.r0c0.p7'), [cd.getFullYear(), cd.getMonth() + 1, cd.getDate(), dayName(f.cDate), , hh || '', mm || '', f.cWho || '보호자']).replace(f.cHow === '문자' ? '▢ 문자' : '▢ 전화', f.cHow === '문자' ? `${ON} 문자` : `${ON} 전화`) };
+      const cd = dateOf(t.cDate);
+      O['t9.r0c0.p7'] = { html: gapFill(orig(K, 't9.r0c0.p7'), [cd.getFullYear(), cd.getMonth() + 1, cd.getDate(), dayName(t.cDate), , hh || '', mm || '', t.cWho || '보호자']).replace(t.cHow === '문자' ? '▢ 문자' : '▢ 전화', t.cHow === '문자' ? `${ON} 문자` : `${ON} 전화`) };
     }
     return O;
   }
@@ -969,10 +981,10 @@
   }
 
   root.StudentForms = {
-    KIND, ATT, AKIND, ASUB, LEARN, FACE,
+    KIND, ATT, AKIND, ASUB, LEARN, LEARN_PICK, FACE,
     dateOf, isoOf, today, addDays, isWeekend, weekdays, nextSchoolDay, dayName, md, range, submitDateProblem, schoolDate, printDate, fixDate,
     normName, classParts, hakbunOf, parseHakbun, stuHash, telOk, imgOk,
-    proofGroup, proofsFor, needsGuardianNote, problems, meta, summary,
+    proofGroup, proofsFor, needsGuardianNote, problems, meta, summary, teacherCheck,
     paths, fill, fillMore, reportFlow, wrapAt, pagesHtml, mount, ensureStyle, sigPad, thickSig, shrinkPhoto, esc, school, APPR,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
