@@ -1856,7 +1856,7 @@ body.sfv-open { overflow: hidden; }
   const KINDNAME = { absence: '결석신고서', 'field-apply': '교외체험학습 신청서', 'field-report': '교외체험학습 결과보고서' };
   const SUB_DOC = { absence: 'singo', 'field-apply': 'tripApp', 'field-report': 'tripRep' };
   const SF_V = 3; // 받는 곳 판(gas/student-forms BRIDGE_V): 3부터 저절로 요청·판 번호
-  const SF_NEW = 5; // 지금 받는 곳 판: 5 = 인쇄한 서류 잠금 풀기(2026-11-13). 이보다 낮으면 [서류함] 맨 위에 [새 판으로 바꾸기]
+  const SF_NEW = 6; // 지금 받는 곳 판: 5 = 인쇄한 서류 잠금 풀기(2026-11-13), 6 = 학생 화면 가정학습 뺌(2026-12-07). 이보다 낮으면 [서류함] 맨 위에 [새 판으로 바꾸기]
   const BOX = { rev: '', subs: [], reqs: [], blocked: [], binds: [], at: '', err: '', busy: false, qr: '', dev: false, making: false, v: 0, gen: 0, seenQ: new Set(), pick: new Set(), pickSeen: new Map(), tc: new Map(), month: '' }; // month: [서류함]에서 고른 달 'YYYYMM'(''=전체, 화면 메모리) // tc: 서류 번호 → 선생님이 고친 담임 확인서(화면 메모리만)
   let formsLib = null;
   function loadForms() {
@@ -1938,7 +1938,7 @@ body.sfv-open { overflow: hidden; }
   function bridgeNote() {
     if (!S.cfg.sf) return '';
     if (BOX.v >= 2 && BOX.v < SF_NEW && MAKER_URL) return `<div class="card"><h2 class="sec">받는 곳을 새 판으로 바꿔 주세요</h2>
-      <p class="hint">새 판이면 인쇄한 서류의 잠금을 풀어 학생이 다시 고치게 할 수 있어요${BOX.v < 4 ? '. 구글 로그인이나 작은 창 없이 서류함이 열려요' : ''}. 낸 서류와 반 링크는 그대로예요.</p>
+      <p class="hint">새 판이면 학생 화면 학습 형태에 가정학습이 안 보여요${BOX.v < 5 ? '. 인쇄한 서류의 잠금을 풀어 학생이 다시 고치게 할 수 있어요' : ''}${BOX.v < 4 ? '. 구글 로그인이나 작은 창 없이 서류함이 열려요' : ''}. 낸 서류와 반 링크는 그대로예요.</p>
       <div class="row"><button class="btn main" id="bxUpdateNow">${BOX.making ? '바꾸는 중… 작은 창을 확인해 주세요' : '새 판으로 바꾸기'}</button></div></div>`;
     if (BR.inFrame) return '';
     if (bridgeOld()) return MAKER_URL ? `<div class="card"><h2 class="sec">버튼마다 작은 창이 뜨나요?</h2>
@@ -2716,7 +2716,7 @@ body.sfv-open { overflow: hidden; }
     box.addEventListener('click', async (e) => {
       if (e.target.id === 'svLockBtn') { e.target.disabled = true; if (!(await markPrinted())) e.target.disabled = false; return; }
       if (e.target.id !== 'svUnlock') return;
-      if (BOX.v && BOX.v < SF_NEW) { toast('받는 곳을 새 판으로 바꿔야 잠금을 풀 수 있어요. [서류함] 맨 위 [새 판으로 바꾸기]를 눌러 주세요.'); return; }
+      if (BOX.v && BOX.v < 5) { toast('받는 곳을 새 판으로 바꿔야 잠금을 풀 수 있어요. [서류함] 맨 위 [새 판으로 바꾸기]를 눌러 주세요.'); return; }
       if (!confirm('이 서류의 잠금을 풀까요? 학생이 반 링크를 다시 열면 처음 낸 폰에 내용이 돌아가 고쳐서 다시 낼 수 있어요.')) return;
       if (!sfWake()) return;
       e.target.disabled = true;
@@ -2847,7 +2847,7 @@ body.sfv-open { overflow: hidden; }
     // 목록에서 바로 잠금 풀기(교사 요청 2026-11-24: 인쇄 안 한 서류가 '인쇄함'으로 잠긴 것을 하나씩 열지 않고 풂)
     const ul = e.target.closest('[data-unlock]');
     if (ul) {
-      if (BOX.v && BOX.v < SF_NEW) { toast('받는 곳을 새 판으로 바꿔야 잠금을 풀 수 있어요. [서류함] 맨 위 [새 판으로 바꾸기]를 눌러 주세요.'); return; }
+      if (BOX.v && BOX.v < 5) { toast('받는 곳을 새 판으로 바꿔야 잠금을 풀 수 있어요. [서류함] 맨 위 [새 판으로 바꾸기]를 눌러 주세요.'); return; }
       if (!sure(ul, '정말 풀기', '학생이 반 링크를 다시 열면 처음 낸 폰에 내용이 돌아가 고쳐서 다시 낼 수 있어요. 풀려면 한 번 더 눌러 주세요.')) return;
       if (!sfWake()) return;
       ul.disabled = true;

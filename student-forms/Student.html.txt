@@ -259,7 +259,7 @@ window.SCHOOL_FORMS = {"absence":{"title":"결석신고서","page":{"w":793.71,"
     if (doc.kind === 'field-apply') {
       period();
       if (!f.checked) out.push({ k: 'checked', msg: '세부 규정·불허 기간을 확인했는지 체크해 주세요.' });
-      if (!LEARN.includes(f.form)) out.push({ k: 'form', msg: '학습 형태를 골라 주세요.' });
+      if (!LEARN_PICK.includes(f.form)) out.push({ k: 'form', msg: f.form === '가정학습' ? '가정학습은 지금 받지 않아요. 다른 학습 형태를 골라 주세요.' : '학습 형태를 골라 주세요.' });
       need('purpose', '목적을 적어 주세요.'); need('dest', '목적지를 적어 주세요.');
       people();
       if (f.proxy) {
@@ -278,7 +278,7 @@ window.SCHOOL_FORMS = {"absence":{"title":"결석신고서","page":{"w":793.71,"
     }
     if (doc.kind === 'field-report') {
       period();
-      if (!LEARN.includes(f.form)) out.push({ k: 'form', msg: '학습 형태를 골라 주세요.' });
+      if (!LEARN_PICK.includes(f.form)) out.push({ k: 'form', msg: f.form === '가정학습' ? '가정학습은 지금 받지 않아요. 다른 학습 형태를 골라 주세요.' : '학습 형태를 골라 주세요.' });
       need('purpose', '목적을 적어 주세요.'); need('dest', '목적지를 적어 주세요.');
       people();
       need('place', '어디에서 했는지(장소) 적어 주세요.');
