@@ -34,6 +34,7 @@
     return out;
   }
   const nextSchoolDay = (iso) => { let d = addDays(iso, 1); while (isWeekend(d)) d = addDays(d, 1); return d; };
+  const prevSchoolDay = (iso) => { let d = addDays(iso, -1); while (isWeekend(d)) d = addDays(d, -1); return d; };
   const dayName = (iso) => DAYS[dateOf(iso).getDay()];
   const md = (iso) => { const d = dateOf(iso); return d ? `${d.getMonth() + 1}월 ${d.getDate()}일` : ''; };
   const short = (iso) => { const d = dateOf(iso); return d ? `${d.getMonth() + 1}/${d.getDate()}` : ''; };
@@ -44,10 +45,12 @@
     f = f || {};
     if (kind === 'absence') { const end = (f.att || '결석') === '결석' ? f.to : f.from; return dateOf(end) ? nextSchoolDay(end) : ''; }
     if (kind === 'field-report') { const end = f.unit === 'half' ? f.halfDate : f.to; return dateOf(end) ? nextSchoolDay(end) : ''; }
+    /* 교외체험학습 신청서(·대리 인솔 위임장) 날짜 = 시작 전 마지막 등교일(교사 결정 2026-12-07: 최소 하루 전에 낸 것으로, 학교에 온 날) */
+    if (kind === 'field-apply' || kind === 'field-proxy') { const start = f.unit === 'half' ? f.halfDate : f.from; return dateOf(start) ? prevSchoolDay(start) : ''; }
     return f.date || '';
   }
   const printDate = (kind, f) => (dateOf(f.dateFix) ? f.dateFix : schoolDate(kind, f) || f.date || '');
-  function fixDate(kind, f) { if ((kind === 'absence' || kind === 'field-report') && f) { const d = schoolDate(kind, f); if (d) f.date = d; } return f; }
+  function fixDate(kind, f) { if ((kind === 'absence' || kind === 'field-report' || kind === 'field-apply') && f) { const d = schoolDate(kind, f); if (d) f.date = d; } return f; }
   /* 결석신고서 제출 날짜: 결석이 끝난 다음 날 이후, 학교 나온 날(주말 아님) */
   function submitDateProblem(to, date) {
     if (!dateOf(date)) return '제출 날짜를 골라 주세요.';
@@ -462,7 +465,7 @@
     if (f.checked) O['t0.r6c12.p0'] = { html: `( <span class="v sf-circ">O</span> ,  X )` };
     O['t0.r11c1.p0'] = left(f.plan);
     if (f.agree) O['t0.r13c1.p0'] = { html: ticks(orig('field-apply', 't0.r13c1.p0'), ['동의']) };
-    O.p2 = dateLine(f.date, orig('field-apply', 'p2'));
+    O.p2 = dateLine(printDate('field-apply', f), orig('field-apply', 'p2'));
     O.p3 = signLine('학  생', doc.name, '(인)', (f.sig || {}).stu, orig('field-apply', 'p3'));
     O.p4 = signLine('보호자', f.gName, '(인)', (f.sig || {}).par, orig('field-apply', 'p4'));
     return O;
@@ -489,10 +492,10 @@
     O['t0.r7c2.p0'] = { ...tel(f.lTel, f.lRel ? ` (관계: ${V(f.lRel)})` : ''), align: 'center' };
     O['t0.r8c2.p0'] = { html: V(px.lAddr) };
     if (px.agree) O['t0.r9c5.p0'] = { html: `( <span class="v sf-circ">○</span> , × )` };
-    O['t0.r10c0.p2'] = dateLine(f.date, orig('field-proxy', 't0.r10c0.p2'));
+    O['t0.r10c0.p2'] = dateLine(printDate('field-apply', f), orig('field-proxy', 't0.r10c0.p2'));
     O['t0.r10c0.p3'] = signLine('학  생', doc.name, '(인)', (f.sig || {}).stu, orig('field-proxy', 't0.r10c0.p3'));
     O['t0.r10c0.p4'] = signLine('보호자', f.gName, '(인)', (f.sig || {}).par, orig('field-proxy', 't0.r10c0.p4'));
-    O['t3.r0c0.p4'] = dateLine(f.date, orig('field-proxy', 't3.r0c0.p4'));
+    O['t3.r0c0.p4'] = dateLine(printDate('field-apply', f), orig('field-proxy', 't3.r0c0.p4'));
     O['t3.r0c0.p5'] = signLine('대리 인솔자 :', f.lName, '(인)', px.sigLead, orig('field-proxy', 't3.r0c0.p5'));
     return O;
   }
@@ -982,7 +985,7 @@
 
   root.StudentForms = {
     KIND, ATT, AKIND, ASUB, LEARN, LEARN_PICK, FACE,
-    dateOf, isoOf, today, addDays, isWeekend, weekdays, nextSchoolDay, dayName, md, range, submitDateProblem, schoolDate, printDate, fixDate,
+    dateOf, isoOf, today, addDays, isWeekend, weekdays, nextSchoolDay, prevSchoolDay, dayName, md, range, submitDateProblem, schoolDate, printDate, fixDate,
     normName, classParts, hakbunOf, parseHakbun, stuHash, telOk, imgOk,
     proofGroup, proofsFor, needsGuardianNote, problems, meta, summary, teacherCheck,
     paths, fill, fillMore, reportFlow, wrapAt, pagesHtml, mount, ensureStyle, sigPad, thickSig, shrinkPhoto, esc, school, APPR,

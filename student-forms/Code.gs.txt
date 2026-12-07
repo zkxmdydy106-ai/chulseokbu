@@ -26,7 +26,7 @@
 var FOLDER_NAME = '학생 서류 제출 (출석부)';
 var KINDS = { 'absence': '결석신고서', 'field-apply': '교외체험학습 신청서', 'field-report': '교외체험학습 결과보고서' };
 var REQ_KINDS = { 'absence': 1, 'field-apply': 1, 'field-report': 1 };
-var BRIDGE_V = 6; /* 받는 곳 판: 2 = 창 없는 연결·미리 받기, 3 = 저절로 요청·판 번호(head), 4 = 로그인 없는 교사 연결, 5 = 인쇄한 서류 잠금 풀기, 6 = 학습 형태 가정학습 안 받음(2026-12-07) */
+var BRIDGE_V = 7; /* 받는 곳 판: 2 = 창 없는 연결·미리 받기, 3 = 저절로 요청·판 번호(head), 4 = 로그인 없는 교사 연결, 5 = 인쇄한 서류 잠금 풀기, 6 = 학습 형태 가정학습 안 받음(2026-12-07), 7 = 신청 날짜는 시작 전 등교일로 고정(2026-12-07) */
 var TEACHER_AUTH = '__TEACHER_AUTH__'; /* 만들기 다리가 확인값으로 바꿔 넣는다 */
 var TEACHER_ONLY = false; /* 로그인 없는 교사 연결 배포에서만 true */
 var MAX_BODY = 15 * 1024 * 1024;
