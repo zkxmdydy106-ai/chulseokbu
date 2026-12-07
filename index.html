@@ -1868,12 +1868,15 @@ body.sfv-open { overflow: hidden; }
   const SF_NEW = 7; // 지금 받는 곳 판: 5 = 인쇄한 서류 잠금 풀기(2026-11-13), 6 = 학생 화면 가정학습 뺌(2026-12-07), 7 = 신청 날짜 고정(2026-12-07). 이보다 낮으면 [서류함] 맨 위에 [새 판으로 바꾸기]
   const BOX = { rev: '', subs: [], reqs: [], blocked: [], binds: [], at: '', err: '', busy: false, qr: '', dev: false, making: false, v: 0, gen: 0, seenQ: new Set(), pick: new Set(), pickSeen: new Map(), tc: new Map(), fe: new Map(), month: '' }; // month: [서류함]에서 고른 달 'YYYYMM'(''=전체, 화면 메모리) // tc: 서류 번호 → 선생님이 고친 담임 확인서(화면 메모리만) // fe: 서류 번호 → 선생님이 고친 교외체험학습 내용(화면 메모리만)
   let formsLib = null;
+  // 서식 파일 판 표시: 공개판은 10분 캐시라 새 index.html이 옛 forms.js를 불러 [보기]가 멈췄음(2026-12-07 교사 제보) → '파일?v=판'으로 불러
+  // 서식 파일이 바뀌면 주소도 바뀜. 값은 node tools/stamp-libs.js가 서식 파일 내용으로 적음(단위 시험이 검사)
+  const LIB_V = '1b9f104142';
   function loadForms() {
     if (window.StudentForms) return Promise.resolve(window.StudentForms);
     if (!formsLib) {
       formsLib = (async () => {
         for (const f of ['school-forms.js', 'forms.js']) {
-          await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = f; sc.onload = ok; sc.onerror = () => no(new Error('서식 파일을 불러오지 못했어요. 인터넷을 확인해 주세요.')); document.head.append(sc); });
+          await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = `${f}?v=${LIB_V}`; sc.onload = ok; sc.onerror = () => no(new Error('서식 파일을 불러오지 못했어요. 인터넷을 확인해 주세요.')); document.head.append(sc); });
         }
         return window.StudentForms;
       })();
@@ -1888,7 +1891,7 @@ body.sfv-open { overflow: hidden; }
     if (!hwpxLib) {
       hwpxLib = (async () => {
         for (const f of ['school-hwpx.js', 'hwpx-fill.js']) {
-          await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = f; sc.onload = ok; sc.onerror = () => no(new Error('서식 파일을 불러오지 못했어요. 인터넷을 확인해 주세요.')); document.head.append(sc); });
+          await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = `${f}?v=${LIB_V}`; sc.onload = ok; sc.onerror = () => no(new Error('서식 파일을 불러오지 못했어요. 인터넷을 확인해 주세요.')); document.head.append(sc); });
         }
         return window.HwpxFill;
       })();
@@ -2685,7 +2688,7 @@ body.sfv-open { overflow: hidden; }
     // 교외체험학습 내용(신청서·결과보고서)도 선생님이 고칠 수 있게(교사 요청 2026-12-07): 학습 형태·목적·목적지·계획(대리 인솔 사유)·장소·날짜별 내용·소감.
     // 담임 확인서처럼 인쇄·[한글로 받기]·모아 인쇄에만 들어가고 학생이 낸 서류는 안 바뀜(화면 메모리)
     const feRow = (open) => {
-      if (doc.kind !== 'field-apply' && doc.kind !== 'field-report') return '';
+      if ((doc.kind !== 'field-apply' && doc.kind !== 'field-report') || !SFm.fieldEdit) return '';
       const g = SFm.fieldEdit(v.f), opt = (list, cur) => (list.includes(cur) ? '' : '<option value=""></option>') + list.map((x) => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('');
       const tx = (k, label, val) => `<label>${label}<input type="text" data-fe="${k}" value="${esc(val || '')}"></label>`;
       const ta = (k, label, val, rows) => `<label class="wide">${label}<textarea data-fe="${k}" rows="${rows}">${esc(val || '')}</textarea></label>`;
@@ -2942,7 +2945,7 @@ body.sfv-open { overflow: hidden; }
     const b = e.target.closest('[data-sub], [data-unreq], [data-sqr], [data-scopy], [data-snew]');
     if (!b) return;
     const c = S.classes.find((x) => x.id === (b.dataset.sqr || b.dataset.scopy || b.dataset.snew));
-    if (b.dataset.sub) { openSub(b.dataset.sub); return; }
+    if (b.dataset.sub) { openSub(b.dataset.sub).catch((err) => { console.error(err); document.querySelector('.sfv')?.remove(); document.body.classList.remove('sfv-open'); toast('서류를 열지 못했어요. 출석부를 새로 고친 뒤(Ctrl+F5) 다시 눌러 주세요.'); }); return; }
     if (b.dataset.unreq) {
       try { await sfApi({ a: 'unrequest', id: b.dataset.unreq }); } catch (err) { toast(err.message); return; }
       const auto = BOX.reqs.find((r) => r.id === b.dataset.unreq)?.auto;
