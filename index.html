@@ -298,6 +298,15 @@ table.list .c { text-align: center; }
 .sfv-tc input, .sfv-tc select { margin-left: 4px; font: inherit; }
 .sfv-tc input[type=text] { width: 6em; }
 .sfv-tc .hint { flex-basis: 100%; }
+.sfv-fe { background: var(--panel); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--text-2); }
+.sfv-fe summary { padding: 6px 12px; cursor: pointer; }
+.sfv-fe summary b { color: var(--text); }
+.sfv-fe-in { padding: 2px 12px 8px; max-height: 42vh; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 12px; align-items: start; }
+.sfv-fe-in label { display: flex; flex-direction: column; gap: 2px; }
+.sfv-fe-in label.wide { grid-column: 1 / -1; }
+.sfv-fe-in input, .sfv-fe-in select, .sfv-fe-in textarea { font: inherit; color: var(--text); }
+.sfv-fe-in textarea { resize: vertical; }
+.sfv-fe-in .foot { grid-column: 1 / -1; display: flex; gap: 12px; align-items: center; }
 .sfv-pages { flex: 1; overflow: auto; padding: 0 6px; }
 body.sfv-open { overflow: hidden; }
 /* 모아 인쇄(교사 요청 2026-11-26): 목록 위 고르기 줄, 모아 보기의 서류 머리줄(인쇄 안 됨) */
@@ -325,7 +334,7 @@ body.sfv-open { overflow: hidden; }
   body.sf-printing { padding: 0; background: #fff; }
   body.sf-printing > *:not(.sfv) { display: none !important; }
   body.sf-printing .sfv { position: static; display: block; background: #fff; }
-  body.sf-printing .sfv-bar, body.sf-printing .sfv-info, body.sf-printing .sfv-date, body.sf-printing .sfv-tc { display: none !important; }
+  body.sf-printing .sfv-bar, body.sf-printing .sfv-info, body.sf-printing .sfv-date, body.sf-printing .sfv-tc, body.sf-printing .sfv-fe { display: none !important; }
   body.sf-printing .sfv-pages { overflow: visible; padding: 0; }
   body.sf-printing .sfb-head { display: none !important; }
   body.sf-printing .sfb-doc + .sfb-doc { break-before: page; page-break-before: always; } /* 모아 인쇄: 서류마다 새 쪽 */
@@ -1857,7 +1866,7 @@ body.sfv-open { overflow: hidden; }
   const SUB_DOC = { absence: 'singo', 'field-apply': 'tripApp', 'field-report': 'tripRep' };
   const SF_V = 3; // 받는 곳 판(gas/student-forms BRIDGE_V): 3부터 저절로 요청·판 번호
   const SF_NEW = 7; // 지금 받는 곳 판: 5 = 인쇄한 서류 잠금 풀기(2026-11-13), 6 = 학생 화면 가정학습 뺌(2026-12-07), 7 = 신청 날짜 고정(2026-12-07). 이보다 낮으면 [서류함] 맨 위에 [새 판으로 바꾸기]
-  const BOX = { rev: '', subs: [], reqs: [], blocked: [], binds: [], at: '', err: '', busy: false, qr: '', dev: false, making: false, v: 0, gen: 0, seenQ: new Set(), pick: new Set(), pickSeen: new Map(), tc: new Map(), month: '' }; // month: [서류함]에서 고른 달 'YYYYMM'(''=전체, 화면 메모리) // tc: 서류 번호 → 선생님이 고친 담임 확인서(화면 메모리만)
+  const BOX = { rev: '', subs: [], reqs: [], blocked: [], binds: [], at: '', err: '', busy: false, qr: '', dev: false, making: false, v: 0, gen: 0, seenQ: new Set(), pick: new Set(), pickSeen: new Map(), tc: new Map(), fe: new Map(), month: '' }; // month: [서류함]에서 고른 달 'YYYYMM'(''=전체, 화면 메모리) // tc: 서류 번호 → 선생님이 고친 담임 확인서(화면 메모리만) // fe: 서류 번호 → 선생님이 고친 교외체험학습 내용(화면 메모리만)
   let formsLib = null;
   function loadForms() {
     if (window.StudentForms) return Promise.resolve(window.StudentForms);
@@ -2433,6 +2442,7 @@ body.sfv-open { overflow: hidden; }
       const doc = x.j.doc;
       x.v = { kind: doc.kind, cls: doc.c, no: doc.no, name: doc.name, f: { ...(doc.f || {}) } };
       if (BOX.tc.has(x.sub.id)) x.v.f.tc = BOX.tc.get(x.sub.id); // 서류 보기에서 고친 담임 확인서
+      if (BOX.fe.has(x.sub.id)) x.v.f.fe = BOX.fe.get(x.sub.id); // 서류 보기에서 고친 체험학습 내용
       x.school = S.classes.length ? schoolCfg() : (x.j.sch || schoolCfg());
       markSeen(x.sub);
       const sec = document.createElement('section');
@@ -2645,6 +2655,7 @@ body.sfv-open { overflow: hidden; }
     markSeen(sub);
     const v = { kind: doc.kind, cls: doc.c, no: doc.no, name: doc.name, f: { ...(doc.f || {}) } };
     if (BOX.tc.has(id)) v.f.tc = BOX.tc.get(id);
+    if (BOX.fe.has(id)) v.f.fe = BOX.fe.get(id);
     const m = SFm.meta(v);
     const cs = caseFor({ ...sub, ...m, kind: doc.kind, c: doc.c, no: doc.no });
     if (cs) linkSubs([{ ...sub, ...m, kind: doc.kind, c: doc.c, no: doc.no }]);
@@ -2671,6 +2682,25 @@ body.sfv-open { overflow: hidden; }
         ${v.f.tc ? '<button class="textbtn" id="svTcReset">학생이 낸 대로</button>' : ''}
         <span class="hint">고치면 인쇄·한글로 받기에 들어가요. 학생이 낸 서류는 바뀌지 않아요.</span></div>`;
     };
+    // 교외체험학습 내용(신청서·결과보고서)도 선생님이 고칠 수 있게(교사 요청 2026-12-07): 학습 형태·목적·목적지·계획(대리 인솔 사유)·장소·날짜별 내용·소감.
+    // 담임 확인서처럼 인쇄·[한글로 받기]·모아 인쇄에만 들어가고 학생이 낸 서류는 안 바뀜(화면 메모리)
+    const feRow = (open) => {
+      if (doc.kind !== 'field-apply' && doc.kind !== 'field-report') return '';
+      const g = SFm.fieldEdit(v.f), opt = (list, cur) => (list.includes(cur) ? '' : '<option value=""></option>') + list.map((x) => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('');
+      const tx = (k, label, val) => `<label>${label}<input type="text" data-fe="${k}" value="${esc(val || '')}"></label>`;
+      const ta = (k, label, val, rows) => `<label class="wide">${label}<textarea data-fe="${k}" rows="${rows}">${esc(val || '')}</textarea></label>`;
+      let h = `<label>학습 형태<select data-fe="form">${opt(SFm.LEARN, g.form)}</select></label>${tx('purpose', '목적', g.purpose)}${tx('dest', '목적지', g.dest)}`;
+      if (doc.kind === 'field-apply') {
+        h += ta('plan', '체험학습 계획', g.plan, 4);
+        if (g.proxy) h += ta('reason', '대리 인솔 사유(위임장)', (g.px || {}).reason, 2);
+      } else {
+        h += tx('place', '어디에서 (장소)', g.place);
+        [].concat(g.days || []).forEach((d, i) => { if (d && SFm.dateOf(d.date)) h += ta(`day.${i}`, `${esc(d.date.slice(5).replace('-', '/'))} 내용`, d.text, 3); });
+        h += ta('feel', '소감', g.feel, 3);
+      }
+      return `<details class="sfv-fe" id="svFe"${open || v.f.fe ? ' open' : ''}><summary><b>체험학습 내용 고치기</b>${v.f.fe ? ' · 고친 내용으로 인쇄해요' : ''}</summary>
+        <div class="sfv-fe-in">${h}<div class="foot">${v.f.fe ? '<button class="textbtn" id="svFeReset">학생이 낸 대로</button>' : ''}<span class="hint">고치면 인쇄·한글로 받기에 들어가요. 학생이 낸 서류는 바뀌지 않아요.</span></div></div></details>`;
+    };
     const caseLine = () => {
       if (!S.classes.length) return ''; // 명단 없는 PC: 출결 기록은 폰에 있어 맞춰 보지 않음
       if (cs) return `출결 기록: <b>${esc(cs.from === cs.to ? showDay(cs.from) : `${showDay(cs.from)} ~ ${showDay(cs.to)}`)} ${esc(labelOf(cs))}</b> — ${esc(DOC[SUB_DOC[doc.kind]].split(' (')[0])} 받음 체크함`;
@@ -2679,7 +2709,7 @@ body.sfv-open { overflow: hidden; }
     };
     box.innerHTML = `
       <div class="sfv-bar"><button class="btn small" id="svClose">닫기</button><span class="sp"><b>${esc(KINDNAME[doc.kind] || '')}</b> ${esc(doc.c)} ${esc(doc.no)}번 ${esc(doc.name)}</span><button class="btn small main" id="svHwpx">한글로 받기</button><button class="btn small" id="svPrint">바로 인쇄</button><button class="btn small danger" id="svDel">삭제</button></div>
-      <div class="sfv-info"><div>제출 ${esc(whenOf(doc.at))}${doc.up && doc.up !== doc.at ? ` · 고침 ${esc(whenOf(doc.up))}` : ''}<span id="svLock">${lockLine()}</span></div>${dateRow()}<div id="svCase">${caseLine()}</div><div id="svNote"></div></div>${tcRow()}
+      <div class="sfv-info"><div>제출 ${esc(whenOf(doc.at))}${doc.up && doc.up !== doc.at ? ` · 고침 ${esc(whenOf(doc.up))}` : ''}<span id="svLock">${lockLine()}</span></div>${dateRow()}<div id="svCase">${caseLine()}</div><div id="svNote"></div></div>${tcRow()}${feRow()}
       <div class="sfv-pages" id="svPages"></div>`;
     document.body.append(box);
     document.body.classList.add('sfv-open');
@@ -2704,6 +2734,29 @@ body.sfv-open { overflow: hidden; }
       v.f.tc = tc;
       BOX.tc.set(id, tc);
       paintTc();
+      remount();
+    });
+    // 체험학습 내용 고치기: 칸에서 벗어날 때(change) 다시 그림(펼친 채로)
+    const paintFe = () => { const row = $('#svFe', box); if (row) row.outerHTML = feRow(true); };
+    box.addEventListener('change', (e) => {
+      const k = e.target.dataset && e.target.dataset.fe;
+      if (!k) return;
+      const fe = {};
+      for (const el of box.querySelectorAll('[data-fe]')) {
+        const val = el.value.replace(/\s+$/, '');
+        if (el.dataset.fe.startsWith('day.')) (fe.days = fe.days || {})[el.dataset.fe.slice(4)] = val;
+        else fe[el.dataset.fe] = val;
+      }
+      v.f.fe = fe;
+      BOX.fe.set(id, fe);
+      paintFe();
+      remount();
+    });
+    box.addEventListener('click', (e) => {
+      if (e.target.id !== 'svFeReset') return;
+      delete v.f.fe;
+      BOX.fe.delete(id);
+      paintFe();
       remount();
     });
     box.addEventListener('click', (e) => {

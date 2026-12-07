@@ -422,6 +422,7 @@ window.SCHOOL_FORMS = {"absence":{"title":"결석신고서","page":{"w":793.71,"
   /* 1쪽에 넣을 것과 별지로 넘길 것: 날짜는 통째로 들어가는 만큼 1쪽에, 남는 날짜는 별지에(1쪽에 3줄 이상 남으면 그 날짜를 나눠 1쪽을 채움).
      소감도 6줄이 넘으면 5줄까지 1쪽, 나머지는 별지에. 별지가 생기면 1쪽 칸 끝 한 줄에 '(별지에 이어서)' */
   function reportFlow(doc) {
+    doc = withFe(doc);
     const f = doc.f || {}, can = !!FORMS()['field-report-more'];
     const items = [].concat(f.days || []).filter((d) => dateOf(d.date)).sort((x, y) => x.date.localeCompare(y.date))
       .map((d) => ({ head: `${md(d.date)}(${dayName(d.date)})`, text: cleanText(d.text) }));
@@ -455,6 +456,7 @@ window.SCHOOL_FORMS = {"absence":{"title":"결석신고서","page":{"w":793.71,"
   }
   /* 별지 쪽들: 줄 칸마다 한 줄(날짜 굵게 + 내용, 1쪽과 같은 휴먼고딕 10pt). 줄 칸이 모자라면 별지를 한 쪽 더 */
   function fillMore(doc) {
+    doc = withFe(doc);
     const T = FORMS()['field-report-more'], flow = reportFlow(doc);
     if (!T || !flow.more.length) return [];
     const tb = T.blocks[1];
@@ -486,6 +488,20 @@ window.SCHOOL_FORMS = {"absence":{"title":"결석신고서","page":{"w":793.71,"
     for (const k of TC_KEYS) out[k] = tc[k] != null ? String(tc[k]) : (f[k] == null ? '' : String(f[k]));
     return out;
   }
+  /* 교외체험학습 내용(학습 형태·목적·목적지·계획·대리 인솔 사유·장소·날짜별 내용·소감): 선생님이 서류 보기에서 고친 값(f.fe)이
+     학생 값보다 먼저(교사 요청 2026-12-07, 선생님 화면 메모리만 — 학생 서류는 안 바뀜). 날짜별 내용은 학생이 낸 날짜 순번(fe.days[순번]) */
+  const FE_KEYS = ['form', 'purpose', 'dest', 'plan', 'place', 'feel'];
+  function fieldEdit(f = {}) {
+    const fe = f.fe;
+    if (!fe || typeof fe !== 'object') return f;
+    const out = { ...f };
+    delete out.fe;
+    for (const k of FE_KEYS) if (fe[k] != null) out[k] = String(fe[k]);
+    if (fe.reason != null) out.px = { ...(f.px || {}), reason: String(fe.reason) };
+    if (fe.days && typeof fe.days === 'object') out.days = [].concat(f.days || []).map((d, i) => (d && fe.days[i] != null ? { ...d, text: String(fe.days[i]) } : d));
+    return out;
+  }
+  const withFe = (doc) => (doc && doc.f && doc.f.fe ? { ...doc, f: fieldEdit(doc.f) } : doc);
   function fillAbsence(doc) {
     const f = doc.f || {}, O = {}, K = 'absence';
     const att = f.att || '결석', n = gcn(doc.cls, doc.no);
@@ -627,7 +643,7 @@ window.SCHOOL_FORMS = {"absence":{"title":"결석신고서","page":{"w":793.71,"
     return O;
   }
   const FILL = { absence: fillAbsence, 'field-apply': fillApply, 'field-report': fillReport, 'field-proxy': fillProxy };
-  function fill(kind, doc) { return (FILL[kind] || (() => ({})))(doc); }
+  function fill(kind, doc) { return (FILL[kind] || (() => ({})))(withFe(doc)); }
 
   /* ── 학교 설정(교사 결정 2026-10-28: 공통 서식 + 학교 이름·결재 칸) ──
      form: 'common'(공통 서식: 제목 + 설정한 결재 칸) / 'gg'(강경고 서식 그대로). name: 'OO학교장 귀하'의 학교 이름 */
@@ -1098,7 +1114,7 @@ window.SCHOOL_FORMS = {"absence":{"title":"결석신고서","page":{"w":793.71,"
     KIND, ATT, AKIND, ASUB, LEARN, LEARN_PICK, FACE,
     dateOf, isoOf, today, addDays, isWeekend, weekdays, nextSchoolDay, prevSchoolDay, dayName, md, range, submitDateProblem, schoolDate, printDate, fixDate,
     normName, classParts, hakbunOf, parseHakbun, stuHash, telOk, imgOk,
-    proofGroup, proofsFor, needsGuardianNote, problems, meta, summary, teacherCheck,
+    proofGroup, proofsFor, needsGuardianNote, problems, meta, summary, teacherCheck, fieldEdit,
     paths, fill, fillMore, reportFlow, wrapAt, pagesHtml, mount, ensureStyle, sigPad, thickSig, shrinkPhoto, esc, school, APPR,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
