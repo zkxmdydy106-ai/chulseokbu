@@ -67,6 +67,11 @@ ol.steps li::before { content: counter(s); color: var(--accent); font-weight: 60
 /* 패널의 단추 이름 */
 .ui { color: var(--ink); font-weight: 600; letter-spacing: -.02em; }
 code { padding: 1px 5px; border-radius: 4px; background: var(--fill); color: var(--ink); font: 13.5px/1.4 var(--mono); letter-spacing: 0; white-space: nowrap; }
+/* 확장 관리 주소: 브라우저가 웹페이지에서 여는 것을 막아서 누르면 복사 */
+.addr { padding: 1px 6px; border: 0; border-radius: 4px; background: var(--fill); color: var(--accent); font: 13.5px/1.4 var(--mono); letter-spacing: 0; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; transition: background .12s; }
+.addr:hover { background: #e6e8ec; }
+.addr-msg { display: block; margin: 6px 0 0; color: var(--ink); font-size: 14px; line-height: 1.5; }
+.addr-msg:empty { display: none; }
 .note { margin: 14px 0 0; padding: 11px 13px; border-radius: 7px; background: var(--stage); color: var(--ink-2); font-size: 14px; line-height: 1.55; }
 .go-row { margin: 20px 0 0; }
 .btn { display: inline-flex; align-items: center; height: 38px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-size: 14.5px; font-weight: 600; letter-spacing: -.02em; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background .12s; }
@@ -288,10 +293,11 @@ const videoBox = (f) => (VIDEOS[f.id]
        <figcaption class="cap">실제 화면이에요. 이름은 가렸어요</figcaption>
      </figure>`
   : `<div class="screen board soon">${ICON.play}<b>영상은 곧 올라와요</b><span>지금은 옆의 순서대로 따라 해 보세요.</span></div>`);
+const addr = (u) => `<button type="button" class="addr" data-copy="${u}" title="누르면 주소가 복사돼요">${u}</button>`;
 const INSTALL = [
   '<a class="btn" href="download/doumi-extension.zip">설치 파일 받기</a><span id="dlVer" class="ver"></span>',
   '받은 압축 파일을 바탕화면에 풀어요. 이 폴더는 지우면 안 돼요.',
-  '엣지는 <code>edge://extensions</code>, 크롬은 <code>chrome://extensions</code>로 들어가 [개발자 모드]를 켜요.',
+  `엣지는 ${addr('edge://extensions')}, 크롬은 ${addr('chrome://extensions')}를 눌러 주소를 복사해요. 새 탭 주소창에 붙여 넣어 들어간 뒤 [개발자 모드]를 켜요.<span class="addr-msg" role="status"></span>`,
   '[압축 풀린 항목 로드](크롬은 [압축해제된 확장 프로그램을 로드])로 그 폴더를 골라요.',
   '나이스에 로그인하고 주소창 옆 도우미 아이콘을 누르면 오른쪽에 패널이 열려요.',
 ];
@@ -299,8 +305,8 @@ function pageHtml({ f }) {
   const head = `<div class="head"><h2${LEAD[f.id] ? ' class="lead"' : ''}>${LEAD[f.id] || soft(esc(f.title))}</h2>${f.who ? `<p class="who">${soft(esc(f.who))}</p>` : ''}</div>`;
   if (f.kind === 'install') return `<div class="text">${head}${stepsHtml(INSTALL.map(rich))}</div>
     <div class="stage" id="stage"><div class="screen board"><table class="map"><thead><tr><th>브라우저</th><th>주소</th><th>누를 단추</th></tr></thead><tbody>
-      <tr><td>엣지</td><td><code>edge://extensions</code></td><td><b class="ui">압축 풀린 항목 로드</b></td></tr>
-      <tr><td>크롬</td><td><code>chrome://extensions</code></td><td><b class="ui">압축해제된 확장 프로그램을 로드</b></td></tr></tbody></table>
+      <tr><td>엣지</td><td>${addr('edge://extensions')}</td><td><b class="ui">압축 풀린 항목 로드</b></td></tr>
+      <tr><td>크롬</td><td>${addr('chrome://extensions')}</td><td><b class="ui">압축해제된 확장 프로그램을 로드</b></td></tr></tbody></table>
       <div class="update"><h3>새 판이 나오면요</h3><p>패널 아래에 알려 드려요. 새 파일을 같은 폴더에 덮어쓰고, 확장 관리 화면에서 ↻를 누른 뒤 나이스 탭을 새로고침하세요.</p></div></div></div>`;
   if (f.kind === 'promise') return `<div class="text">${head}<a class="quiet-link" href="../privacy.html">개인정보 처리방침</a></div>
     <div class="stage" id="stage"><div class="screen board">
@@ -436,6 +442,13 @@ function closeBig() {
   bigFrom = $('bigOpen') || bigFrom;
   bigFrom?.focus();
 }
+// 브라우저는 edge://·chrome:// 주소를 웹페이지의 링크로 열지 못하게 막는다 → 복사하고 다음에 누를 키를 알려 준다
+async function copyAddr(u) {
+  let ok = true;
+  try { await navigator.clipboard.writeText(u); } catch { ok = false; }
+  const m = document.querySelector('.addr-msg');
+  if (m) m.innerHTML = ok ? '<b class="ui">복사했어요.</b> Ctrl+T(새 탭) → Ctrl+V → Enter를 차례로 누르면 열려요.' : `복사하지 못했어요. 새 탭 주소창에 ${esc(u)}를 직접 적어 주세요.`;
+}
 document.addEventListener('click', (e) => {
   const on = (sel) => e.target.closest(sel);
   const t = on('.tab');
@@ -444,6 +457,8 @@ document.addEventListener('click', (e) => {
   if (p) { pickPill(p); return; }
   const go = on('[data-go]');
   if (go) { show(go.dataset.go); return; }
+  const ad = on('.addr');
+  if (ad) { copyAddr(ad.dataset.copy); return; }
   if (on('#play') || on('#resume') || e.target.id === 'vid') { toggle(); return; }
   const sp = on('.speed');
   if (sp) {
