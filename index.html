@@ -1865,7 +1865,7 @@ body.sfv-open { overflow: hidden; }
   const KINDNAME = { absence: '결석신고서', 'field-apply': '교외체험학습 신청서', 'field-report': '교외체험학습 결과보고서' };
   const SUB_DOC = { absence: 'singo', 'field-apply': 'tripApp', 'field-report': 'tripRep' };
   const SF_V = 3; // 받는 곳 판(gas/student-forms BRIDGE_V): 3부터 저절로 요청·판 번호
-  const SF_NEW = 7; // 지금 받는 곳 판: 5 = 인쇄한 서류 잠금 풀기(2026-11-13), 6 = 학생 화면 가정학습 뺌(2026-12-07), 7 = 신청 날짜 고정(2026-12-07). 이보다 낮으면 [서류함] 맨 위에 [새 판으로 바꾸기]
+  const SF_NEW = 8; // 지금 받는 곳 판: 5 = 인쇄한 서류 잠금 풀기(2026-11-13), 6 = 학생 화면 가정학습 뺌(2026-12-07), 7 = 신청 날짜 고정(2026-12-07), 8 = 본인 확인되면 어느 기기에서나 낸 서류 고침(2026-12-14). 이보다 낮으면 [서류함] 맨 위에 [새 판으로 바꾸기]
   const BOX = { rev: '', subs: [], reqs: [], blocked: [], binds: [], at: '', err: '', busy: false, qr: '', dev: false, making: false, v: 0, gen: 0, seenQ: new Set(), pick: new Set(), pickSeen: new Map(), tc: new Map(), fe: new Map(), month: '' }; // month: [서류함]에서 고른 달 'YYYYMM'(''=전체, 화면 메모리) // tc: 서류 번호 → 선생님이 고친 담임 확인서(화면 메모리만) // fe: 서류 번호 → 선생님이 고친 교외체험학습 내용(화면 메모리만)
   let formsLib = null;
   // 서식 파일 판 표시: 공개판은 10분 캐시라 새 index.html이 옛 forms.js를 불러 [보기]가 멈췄음(2026-12-07 교사 제보) → '파일?v=판'으로 불러
@@ -1950,7 +1950,7 @@ body.sfv-open { overflow: hidden; }
   function bridgeNote() {
     if (!S.cfg.sf) return '';
     if (BOX.v >= 2 && BOX.v < SF_NEW && MAKER_URL) return `<div class="card"><h2 class="sec">받는 곳을 새 판으로 바꿔 주세요</h2>
-      <p class="hint">새 판이면 학생 화면 학습 형태에 가정학습이 안 보이고, 신청 날짜가 체험학습 시작 전 등교일로 저절로 들어가요${BOX.v < 5 ? '. 인쇄한 서류의 잠금을 풀어 학생이 다시 고치게 할 수 있어요' : ''}${BOX.v < 4 ? '. 구글 로그인이나 작은 창 없이 서류함이 열려요' : ''}. 낸 서류와 반 링크는 그대로예요.</p>
+      <p class="hint">새 판이면 학생이 폰을 바꿨거나 다른 브라우저로 열어도 이미 낸 서류를 받아 와 고쳐 다시 낼 수 있어요${BOX.v < 7 ? '. 학생 화면 학습 형태에 가정학습이 안 보이고, 신청 날짜가 체험학습 시작 전 등교일로 저절로 들어가요' : ''}${BOX.v < 5 ? '. 인쇄한 서류의 잠금을 풀어 학생이 다시 고치게 할 수 있어요' : ''}${BOX.v < 4 ? '. 구글 로그인이나 작은 창 없이 서류함이 열려요' : ''}. 낸 서류와 반 링크는 그대로예요.</p>
       <div class="row"><button class="btn main" id="bxUpdateNow">${BOX.making ? '바꾸는 중… 작은 창을 확인해 주세요' : '새 판으로 바꾸기'}</button></div></div>`;
     if (BR.inFrame) return '';
     if (bridgeOld()) return MAKER_URL ? `<div class="card"><h2 class="sec">버튼마다 작은 창이 뜨나요?</h2>

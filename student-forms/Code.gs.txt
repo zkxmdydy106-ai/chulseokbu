@@ -26,7 +26,7 @@
 var FOLDER_NAME = '학생 서류 제출 (출석부)';
 var KINDS = { 'absence': '결석신고서', 'field-apply': '교외체험학습 신청서', 'field-report': '교외체험학습 결과보고서' };
 var REQ_KINDS = { 'absence': 1, 'field-apply': 1, 'field-report': 1 };
-var BRIDGE_V = 7; /* 받는 곳 판: 2 = 창 없는 연결·미리 받기, 3 = 저절로 요청·판 번호(head), 4 = 로그인 없는 교사 연결, 5 = 인쇄한 서류 잠금 풀기, 6 = 학습 형태 가정학습 안 받음(2026-12-07), 7 = 신청 날짜는 시작 전 등교일로 고정(2026-12-07) */
+var BRIDGE_V = 8; /* 받는 곳 판: 2 = 창 없는 연결·미리 받기, 3 = 저절로 요청·판 번호(head), 4 = 로그인 없는 교사 연결, 5 = 인쇄한 서류 잠금 풀기, 6 = 학습 형태 가정학습 안 받음(2026-12-07), 7 = 신청 날짜는 시작 전 등교일로 고정(2026-12-07), 8 = 본인 확인되면 어느 기기에서나 낸 서류를 받아 고침(2026-12-14) */
 var TEACHER_AUTH = '__TEACHER_AUTH__'; /* 만들기 다리가 확인값으로 바꿔 넣는다 */
 var TEACHER_ONLY = false; /* 로그인 없는 교사 연결 배포에서만 true */
 var MAX_BODY = 15 * 1024 * 1024;
@@ -220,13 +220,15 @@ function hello_(b) {
   var s = student_(b);
   var reqs = all_('rq:').filter(function (r) { return r.c === s.c && String(r.no) === s.no && !r.done; })
     .map(function (r) { return { id: r.id, kind: r.kind, att: r.att, from: r.from, to: r.to, at: r.at }; });
-  /* 잠금을 푼 서류(ro)는 그 서류 번호를 가진 폰(have, 처음 낸 폰)에만 내용과 새 고침 열쇠를 돌려준다(교사 결정 2026-11-13) */
+  /* 낸 서류 돌려주기(교사 결정 2026-12-14 '본인 확인되면 어디서나', 2026-11-13 '처음 낸 폰만'을 바꿈 — 폰을 바꾸거나 브라우저가
+     저장을 지우면 고칠 길이 없었음): student_ 본인 확인을 지난 학생에게, 잠기지 않은 자기 서류 중 이 기기에 없는 것(have에 없음)과
+     잠금을 푼 것(ro)은 내용을 돌려준다. 잠긴 서류는 내용 없이 종류·날짜만 */
   var have = Array.isArray(b.have) ? b.have.map(String) : [];
   var subs = all_('sm:').filter(function (m) { return m.c === s.c && String(m.no) === s.no; })
     .map(function (m) {
-      var o = { id: m.id, kind: m.kind, at: m.at, up: m.up, lock: m.lock || '' };
-      if (m.ro && !m.lock && have.indexOf(m.id) >= 0) {
-        try { o.re = { edit: m.ro, f: JSON.parse(DriveApp.getFileById(m.file).getBlob().getDataAsString('UTF-8')).f }; } catch (err) { /* 파일이 없으면 돌려주지 않음 */ }
+      var o = { id: m.id, kind: m.kind, at: m.at, up: m.up, lock: m.lock || '', from: m.from || '', to: m.to || '' };
+      if (!m.lock && (m.ro || have.indexOf(m.id) < 0)) {
+        try { o.re = { edit: m.ro || '', f: JSON.parse(DriveApp.getFileById(m.file).getBlob().getDataAsString('UTF-8')).f }; } catch (err) { /* 파일이 없으면 돌려주지 않음 */ }
       }
       return o;
     });
@@ -259,7 +261,7 @@ function submit_(b) {
     id = id_(b.id);
     old = getJson_('sm:' + id);
     if (!old || String(old.no) !== s.no || old.c !== s.c) fail_('gone', '선생님이 이미 지운 서류예요. 새로 써서 내 주세요.');
-    if (old.eh !== hex_(String(b.edit || ''))) fail_('edit', '이 폰에서 낸 서류가 아니라 고칠 수 없어요.');
+    /* 고침 열쇠(edit)는 더 보지 않는다(2026-12-14): 본인 확인(student_)과 반·번호가 같으면 어느 기기에서나 고침 */
     if (old.lock) fail_('locked', '선생님이 이미 인쇄해서 고칠 수 없어요. 고칠 것이 있으면 선생님께 말씀드려 주세요.');
   } else {
     id = rand_(16).toLowerCase();

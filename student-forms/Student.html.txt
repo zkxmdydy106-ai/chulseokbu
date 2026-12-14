@@ -1148,7 +1148,7 @@ window.SCHOOL_FORMS = {"absence":{"title":"결석신고서","page":{"w":793.71,"
   }
   const DEV = devToken();
   let acct = true; /* 받는 곳이 계정으로 묶었는지(아니면 이 기기로) */
-  const boundText = () => (acct ? '이 학번은 지금 로그인한 구글 계정으로 쓸 수 있어요. 같은 계정이면 폰·PC·집 컴퓨터 어디서나 열려요(쓰는 중인 서류는 그 기기에만 있어요).' : '이 학번은 이 기기로만 쓸 수 있어요.');
+  const boundText = () => (acct ? '이 학번은 지금 로그인한 구글 계정으로 쓸 수 있어요. 같은 계정이면 폰·PC·집 컴퓨터 어디서나 열리고, 이미 낸 서류도 받아 와 고칠 수 있어요(내기 전 임시 저장은 그 기기에만 있어요).' : '이 학번은 이 기기로만 쓸 수 있어요.');
   function save() {
     if (!LS) return true;
     try { LS.setItem(KEY, JSON.stringify(P)); return true; }
@@ -1242,7 +1242,7 @@ window.SCHOOL_FORMS = {"absence":{"title":"결석신고서","page":{"w":793.71,"
     if (!name) { login('이름을 적어 주세요.'); return; }
     $('#lgGo').disabled = true;
     try {
-      const j = await api({ a: 'hello', c: P.cfg.c, k: P.cfg.k, no: p.no, name, dev: DEV });
+      const j = await api({ a: 'hello', c: P.cfg.c, k: P.cfg.k, no: p.no, name, dev: DEV, have: haveIds() });
       if (typeof j.acct === 'boolean') acct = j.acct;
       if (j.first) toast(boundText());
       P.me = { no: p.no, name };
@@ -1252,28 +1252,39 @@ window.SCHOOL_FORMS = {"absence":{"title":"결석신고서","page":{"w":793.71,"
     } catch (e) { login(e.message); }
   }
 
+  /* 이 기기에 있는 낸 서류 번호 — 받는 곳은 여기 없는 것만 내용을 돌려준다 */
+  const haveIds = () => P.docs.filter((d) => d.sid).map((d) => d.sid);
   /* 다리의 상태 → 이 폰: 선생님이 인쇄했으면 잠그고 내용은 지움, 선생님이 지웠으면 이 폰에서도 지움 */
   function sync(j) {
     reqs = j.reqs || [];
     if (j.sch) P.sch = j.sch; /* 선생님이 정한 학교 이름·결재 칸(미리 보기용) */
     lastSync = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
     const subs = Object.fromEntries((j.subs || []).map((s) => [s.id, s]));
-    let gone = 0, locked = 0, back = 0;
+    let gone = 0, locked = 0, back = 0, got = 0;
     P.docs = P.docs.filter((d) => {
       if (!d.sid) return true;
       const s = subs[d.sid];
       if (!s) { gone++; return false; }
-      /* 잠금이 풀렸으면 새 고침 열쇠로 바꾸고, 이 폰에서 내용을 지웠으면(인쇄 뒤) 되살린다. 폰이 잠김을 보기 전에 풀렸어도 열쇠는 바꾼다 */
-      if (s.re && s.re.edit) { if (d.status === 'locked' || !d.f) { d.f = s.re.f; d.status = 'sent'; delete d.sum; back++; } d.edit = s.re.edit; return true; }
+      /* 잠금이 풀렸으면 이 폰에서 지운 내용(인쇄 뒤)을 되살린다. 이 폰에 내용이 있으면(고치는 중일 수 있음) 그대로 */
+      if (s.re && s.re.f) { if (d.status === 'locked' || !d.f) { d.f = s.re.f; d.status = 'sent'; delete d.sum; back++; } if (s.re.edit) d.edit = s.re.edit; return true; }
       if (s.lock && d.status !== 'locked') { d.status = 'locked'; d.sum = SF.summary(view(d)); delete d.f; delete d.edit; locked++; }
       return true;
     });
+    /* 다른 기기에서 냈거나 이 브라우저가 저장을 지운 서류(교사 결정 2026-12-14 '본인 확인되면 어디서나'): 받는 곳이 돌려준 내용으로 목록에 넣음.
+       잠긴 것은 내용 없이 '선생님 확인 끝'으로만 */
+    const mine = new Set(P.docs.map((d) => d.sid).filter(Boolean));
+    for (const s of j.subs || []) {
+      if (mine.has(s.id) || !SF.KIND[s.kind]) continue;
+      if (s.re && s.re.f) { P.docs.push({ lid: uid(), kind: s.kind, req: null, f: s.re.f, status: 'sent', sid: s.id, edit: s.re.edit || '', sentAt: s.up }); got++; }
+      else if (s.lock) P.docs.push({ lid: uid(), kind: s.kind, req: null, status: 'locked', sid: s.id, sum: s.from ? SF.range(s.from, s.to || s.from) : '' });
+    }
     save();
     if (back) toast(`선생님이 잠금을 푼 서류 ${back}건이 돌아왔어요. 열어서 고친 뒤 [다시 제출]을 눌러 주세요.`);
+    else if (got) toast(`이미 낸 서류 ${got}건을 받아 왔어요. 고칠 것이 있으면 열어서 고친 뒤 [다시 제출]을 눌러 주세요.`);
     else if (gone || locked) toast(`선생님이 확인한 서류 ${gone + locked}건은 이 폰에서 내용을 지웠어요.`);
   }
   async function refresh(quiet) {
-    try { const j = await api({ a: 'hello', ...auth(), have: P.docs.filter((d) => d.sid).map((d) => d.sid) }); sync(j); if (typeof j.acct === 'boolean') acct = j.acct; if (j.first) toast(boundText()); else if (!quiet) toast('새로 받았어요'); }
+    try { const j = await api({ a: 'hello', ...auth(), have: haveIds() }); sync(j); if (typeof j.acct === 'boolean') acct = j.acct; if (j.first) toast(boundText()); else if (!quiet) toast('새로 받았어요'); }
     catch (e) { if (AUTH_ERR.includes(e.code)) { P.me = null; save(); login(e.message); return; } if (!quiet) toast(e.message); }
     if (screen === 'home') home();
   }
@@ -1306,7 +1317,7 @@ window.SCHOOL_FORMS = {"absence":{"title":"결석신고서","page":{"w":793.71,"
         <h2 class="sec">내 서류</h2>
         ${P.docs.length ? `<ul class="list">${P.docs.map((d) => `<li><div class="t"><b>${esc(SF.KIND[d.kind])}</b><span>${esc(d.f ? SF.summary(view(d)) : d.sum || '')}</span></div>${STATUS(d)}${d.status === 'locked' ? '' : `<button class="btn small" data-open="${esc(d.lid)}">열기</button>`}</li>`).join('')}</ul>`
           : '<p class="empty">아직 쓴 서류가 없어요.</p>'}
-        <p class="hint dim">제출한 서류는 선생님이 인쇄하기 전까지 고쳐서 다시 낼 수 있어요. 선생님이 확인·인쇄하면 이 폰에서도 내용이 지워져요.</p>
+        <p class="hint dim">제출한 서류는 선생님이 인쇄하기 전까지 고쳐서 다시 낼 수 있어요(본인 확인이 되면 다른 폰·PC에서도). 선생님이 확인·인쇄하면 이 폰에서도 내용이 지워져요.</p>
       </div>
       <div class="card">
         <h2 class="sec">개인정보</h2>
